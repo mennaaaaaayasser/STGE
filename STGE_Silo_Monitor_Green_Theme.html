@@ -1,0 +1,268 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>STGE Silo Monitor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;500;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: control header, LCD + alert strip, three silos side by side, comparison charts, rules + log, project notes */
+:root{
+  --bg:#f4f7f2; --panel:#ffffff; --surface2:#eaf0e8; --ink:#1d2b22; --muted:#66756b; --line:#dfe7dd;
+  --green:#1b5638; --on-green:#ffffff; --wheat:#e4bd5b; --wheat-soft:#eaf0e8; --steel:#a4bd69; --ok:#2d8052; --ok-soft:#e4f2e8;
+  --bad:#d83c35; --bad-ink:#b3231d; --bad-soft:#fff0ef; --lcd:#102c20; --lcd-ink:#e9f1eb;
+  --display:"Alexandria",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d1712; --panel:#15231b; --surface2:#1d3025; --ink:#e9f1eb; --muted:#a8b8ad; --line:#2b4033;
+  --green:#9bd1ac; --on-green:#0d1712; --wheat:#e4bd5b; --wheat-soft:#1d3025; --steel:#39815a; --ok:#78bd91; --ok-soft:#1d3025;
+  --bad:#d83c35; --bad-ink:#ff8a82; --bad-soft:#3a1d19; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1712; --panel:#15231b; --surface2:#1d3025; --ink:#e9f1eb; --muted:#a8b8ad; --line:#2b4033;
+  --green:#9bd1ac; --on-green:#0d1712; --wheat:#e4bd5b; --wheat-soft:#4d4322; --steel:#4a6454; --ok:#78bd91; --ok-soft:#1d3025;
+  --bad:#d83c35; --bad-ink:#ff8a82; --bad-soft:#3a1d19; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--display);line-height:1.6}
+.wrap{max-width:1040px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+h1,h2,h3,p{margin:0;text-wrap:balance}
+h1,h2,h3{color:var(--green)}
+h1{font-size:2.4rem;font-weight:800;line-height:1.1}
+h2{font-size:1.15rem;font-weight:700}
+h3{font-size:1rem;font-weight:700}
+.muted{color:var(--muted);font-size:.85rem}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:4px solid var(--wheat);padding-bottom:14px}
+button{font:inherit;font-size:.85rem;font-weight:500;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--wheat)}
+button[aria-pressed="true"]{background:var(--green);color:var(--on-green);border-color:var(--green)}
+:focus-visible{outline:3px solid var(--wheat);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.status{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:stretch}
+.lcd{direction:ltr;background:var(--lcd);color:var(--lcd-ink);border:8px solid var(--green);border-radius:8px;padding:14px 16px;font:600 1.35rem/1.5 var(--mono);white-space:pre;align-self:center}
+.alert{border-radius:10px;padding:14px 18px;background:var(--ok-soft);border:2px solid var(--ok);min-width:0}
+.alert.bad{background:var(--bad-soft);border-color:var(--bad)}
+.alert h2{color:var(--green)} .alert.bad h2{color:var(--bad-ink)}
+.alert ul{margin:6px 0 0;padding-inline-start:20px;font-size:.9rem}
+.silos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.silo{display:flex;flex-direction:column;gap:10px;border-top:6px solid var(--ok)}
+.silo.bad{border-top-color:var(--bad)}
+.silo-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badge{font-size:.75rem;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--ok-soft);color:var(--green)}
+.bad .badge{background:var(--bad-soft);color:var(--bad-ink)}
+.silo svg{width:100%;max-width:150px;height:auto;align-self:center}
+.body-shape{fill:var(--steel);fill-opacity:.35;stroke:var(--steel);stroke-width:3}
+.bad .body-shape{stroke:var(--bad)}
+.grain{fill:var(--wheat)} .rib{stroke:var(--steel);stroke-width:1.5;fill:none}
+.led{fill:var(--ok)} .bad .led{fill:var(--bad);animation:blink 1s steps(2,start) infinite}
+@keyframes blink{to{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.bad .led{animation:none}}
+.readings{display:grid;grid-template-columns:1fr 1fr;gap:8px;text-align:center;direction:ltr}
+.readings b{display:block;font:600 1.6rem/1.3 var(--mono);font-variant-numeric:tabular-nums}
+.readings>div{background:var(--surface2);border-radius:10px;padding:8px}
+.readings b.flag{color:var(--bad-ink)}
+label{display:flex;flex-direction:column;font-size:.8rem;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--ok);margin:4px 0}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:12px}
+.chart{direction:ltr}
+.plot{position:relative;height:190px;margin:26px 44px 0 0;border-bottom:2px solid var(--line)}
+.band{position:absolute;left:0;right:0;background:var(--wheat-soft);opacity:.6}
+.hline{position:absolute;left:0;right:0;border-top:2px dashed var(--bad)}
+.hline span{position:absolute;left:100%;transform:translateY(-60%);padding-left:5px;font:500 .72rem var(--mono);color:var(--bad);white-space:nowrap}
+.hline span{color:var(--bad-ink)}
+.bars{position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr)}
+.col{position:relative}
+.bar{position:absolute;bottom:0;left:30%;width:40%;background:var(--ok);border-radius:4px 4px 0 0;transition:height .25s}
+.bar.flag{background:var(--bad)}
+.val{position:absolute;left:0;right:0;text-align:center;font:600 .8rem var(--mono);transition:bottom .25s}
+.val i{font-style:normal;background:var(--panel);padding:0 4px;border-radius:3px}
+.xlab{display:grid;grid-template-columns:repeat(3,1fr);margin-right:44px;text-align:center;font:500 .8rem var(--mono);color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.limits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+input[type=number]{font:500 1rem var(--mono);width:100%;padding:6px 8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+.log{list-style:none;margin:10px 0 0;padding:0;max-height:220px;overflow:auto;font-size:.85rem}
+.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.log time{font-family:var(--mono);color:var(--muted);margin-inline-end:8px;direction:ltr;display:inline-block}
+.about p{margin-top:8px;max-width:68ch}
+@media (max-width:760px){.silos,.two,.charts,.status{grid-template-columns:minmax(0,1fr)}.lcd{justify-self:center;font-size:1.15rem}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>STGE</h1>
+      <p>Smart Temperature and Grain Environment</p>
+      <p class="muted" data-t="sim"></p>
+    </div>
+    <div class="row">
+      <button id="sound" aria-pressed="false"></button>
+      <button id="lang"></button>
+    </div>
+  </header>
+
+  <div class="row" role="group" id="scenarios">
+    <span class="muted" data-t="try"></span>
+    <button data-s="normal" data-t="sNormal"></button>
+    <button data-s="hot" data-t="sHot"></button>
+    <button data-s="humid" data-t="sHumid"></button>
+    <button data-s="all" data-t="sAll"></button>
+  </div>
+
+  <section class="status">
+    <div class="lcd" id="lcd" aria-label="LCD 16x2"></div>
+    <div class="alert" id="alert" aria-live="polite"></div>
+  </section>
+
+  <section class="silos" id="silos"></section>
+
+  <section class="panel">
+    <h2 data-t="compare"></h2>
+    <p class="muted" data-t="legend"></p>
+    <div class="charts">
+      <div><h3 data-t="temp"></h3><div class="chart" id="chartT"></div></div>
+      <div><h3 data-t="hum"></h3><div class="chart" id="chartH"></div></div>
+    </div>
+  </section>
+
+  <section class="two">
+    <div class="panel">
+      <h2 data-t="rules"></h2>
+      <p class="muted" data-t="rulesText"></p>
+      <div class="limits">
+        <label><span data-t="dT"></span><input type="number" id="dT" min="1" max="15" step="0.5" value="3"></label>
+        <label><span data-t="maxT"></span><input type="number" id="maxT" min="15" max="50" step="1" value="35"></label>
+        <label><span data-t="dH"></span><input type="number" id="dH" min="2" max="40" step="1" value="10"></label>
+        <label><span data-t="maxH"></span><input type="number" id="maxH" min="30" max="95" step="1" value="65"></label>
+      </div>
+      <p class="muted" style="margin-top:10px" data-t="calib"></p>
+    </div>
+    <div class="panel">
+      <h2 data-t="log"></h2>
+      <ul class="log" id="log"></ul>
+    </div>
+  </section>
+
+  <section class="panel about">
+    <h2 data-t="about"></h2>
+    <p data-t="aboutText"></p>
+    <p><b data-t="parts"></b> <span dir="ltr">Arduino Uno, DHT22, LCD (I2C), LEDs, Buzzer, Breadboard, Jumper Wires, Power Supply</span></p>
+    <p><b data-t="next"></b> <span data-t="nextText"></span></p>
+    <p class="muted"><span data-t="team"></span> <span dir="ltr">Menna Yasser Mohamed, Rewan Nagy Abdelrahman (EBED)</span></p>
+  </section>
+</div>
+
+<script>
+// ---- logic ----
+function median(a){const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)];}
+function evaluate(silos,lim){
+  const mT=median(silos.map(s=>s.t)), mH=median(silos.map(s=>s.h));
+  return {mT,mH,silos:silos.map(s=>{
+    const r=[];
+    if(s.t>lim.maxT) r.push('highT');
+    if(s.t-mT>lim.dT) r.push('hotter');
+    if(mT-s.t>lim.dT) r.push('colder');
+    if(s.h>lim.maxH) r.push('highH');
+    if(s.h-mH>lim.dH) r.push('wetter');
+    return {t:s.t,h:s.h,reasons:r};
+  })};
+}
+// ---- end logic ----
+
+const T={
+ en:{sim:'Interactive simulation. Readings are set by hand, not from real sensors.',try:'Try a case:',sNormal:'All normal',sHot:'Silo 2 heating',sHumid:'Silo 3 humid',sAll:'All silos hot',soundOn:'Buzzer: on',soundOff:'Buzzer: off',other:'عربي',silo:'Silo',normal:'Normal',warning:'Warning',temp:'Temperature (°C)',hum:'Humidity (%)',tS:'Set temperature',hS:'Set humidity',compare:'Silo comparison',legend:'Shaded area: allowed difference from the middle reading. Dashed line: maximum limit.',rules:'Alert rules',rulesText:'Each silo is compared with the middle reading (median) of the three. A fixed limit also catches the case where all silos rise together.',dT:'Allowed temperature difference (°C)',maxT:'Maximum temperature (°C)',dH:'Allowed humidity difference (%)',maxH:'Maximum humidity (%)',calib:'These are starting values. Calibrate them by testing the real system.',log:'Alert history',empty:'No alerts yet.',allOk:'All silos are normal',allOkText:'Readings are within the limits.',alertN:n=>n===1?'1 silo needs checking':n+' silos need checking',cleared:'All silos back to normal',highT:'temperature above the limit',hotter:'hotter than the other silos',colder:'colder than the other silos',highH:'humidity above the limit',wetter:'more humid than the other silos',about:'About the project',aboutText:'STGE monitors wheat storage silos. It compares their readings and alerts the farmer or storage supervisor with the silo number and its reading, so the problem can be checked before the wheat is damaged.',parts:'Planned components:',next:'Future work:',nextText:'AI analysis with suggested solutions, a mobile app, stored readings, backup power, and more sensors per silo.',team:'Team:'},
+ ar:{sim:'محاكاة تفاعلية. القراءات بتتحدد يدوياً وليست من حساسات حقيقية.',try:'جرّب حالة:',sNormal:'الكل طبيعي',sHot:'صومعة 2 بتسخن',sHumid:'صومعة 3 رطبة',sAll:'كل الصوامع سخنة',soundOn:'الجرس: شغال',soundOff:'الجرس: مقفول',other:'English',silo:'صومعة',normal:'طبيعي',warning:'تحذير',temp:'درجة الحرارة \u2066(°C)\u2069',hum:'الرطوبة (%)',tS:'غيّر الحرارة',hS:'غيّر الرطوبة',compare:'المقارنة بين الصوامع',legend:'المنطقة المظللة: الفرق المسموح عن القراءة الوسطى. الخط المتقطع: الحد الأقصى.',rules:'قواعد التنبيه',rulesText:'كل صومعة بتتقارن بالقراءة الوسطى (الوسيط) للتلاتة. وفيه حد أقصى ثابت عشان لو كلهم سخنوا مع بعض.',dT:'فرق الحرارة المسموح \u2066(°C)\u2069',maxT:'أقصى حرارة \u2066(°C)\u2069',dH:'فرق الرطوبة المسموح (%)',maxH:'أقصى رطوبة (%)',calib:'دي قيم مبدئية، ولازم تتظبط بتجربة النظام الحقيقي.',log:'سجل التنبيهات',empty:'مفيش تنبيهات لسه.',allOk:'كل الصوامع طبيعية',allOkText:'القراءات داخل الحدود.',alertN:n=>n===1?'فيه صومعة محتاجة فحص':n===2?'فيه صومعتين محتاجين فحص':'التلات صوامع محتاجين فحص',cleared:'كل الصوامع رجعت طبيعية',highT:'الحرارة أعلى من الحد',hotter:'أسخن من باقي الصوامع',colder:'أبرد من باقي الصوامع',highH:'الرطوبة أعلى من الحد',wetter:'أرطب من باقي الصوامع',about:'عن المشروع',aboutText:'نظام STGE بيراقب صوامع تخزين القمح، بيقارن قراءاتها وينبه المزارع أو المشرف برقم الصومعة وقراءتها عشان المشكلة تتفحص قبل ما القمح يتلف.',parts:'المكونات المخططة:',next:'التطوير المستقبلي:',nextText:'تحليل بالذكاء الاصطناعي واقتراح حلول، تطبيق موبايل، حفظ القراءات، مصدر طاقة احتياطي، وحساسات أكتر في كل صومعة.',team:'فريق العمل:'}
+};
+const SCEN={normal:[[25,55],[26,57],[25.5,56]],hot:[[25,55],[31.5,58],[25.5,56]],humid:[[25,55],[26,56],[26,74]],all:[[38,55],[39,57],[38.5,56]]};
+let lang='en', data=SCEN.hot.map(([t,h])=>({t,h})), sound=false, audio=null, lastKey=null, history=[], logTimer=null, page=0, result;
+try{const l=localStorage.getItem('stge-lang'); if(l==='ar') lang='ar';}catch(e){}
+const $=id=>document.getElementById(id), tr=k=>T[lang][k];
+const DEF={dT:3,maxT:35,dH:10,maxH:65};
+function limits(){const o={};for(const k in DEF){const v=parseFloat($(k).value);o[k]=Number.isFinite(v)&&v>=0?v:DEF[k];}return o;}
+
+function buildSilos(){
+  $('silos').innerHTML=data.map((s,i)=>`
+  <article class="panel silo" id="s${i}">
+    <div class="silo-head"><h2><span data-t="silo"></span> ${i+1}</h2><span class="badge"></span></div>
+    <svg viewBox="0 0 120 170" aria-hidden="true">
+      <path class="body-shape" d="M15 40 L60 8 L105 40 V130 L72 158 H48 L15 130 Z"/>
+      <path class="grain" d="M18 72 Q60 54 102 72 V129 L71 155 H49 L18 129 Z"/>
+      <path class="rib" d="M15 40H105M15 64H105M15 90H105M15 116H105"/>
+      <circle class="led" cx="60" cy="30" r="7"/>
+    </svg>
+    <div class="readings"><div><b class="rt"></b><span class="muted">°C</span></div><div><b class="rh"></b><span class="muted">% RH</span></div></div>
+    <label><span data-t="tS"></span><input type="range" id="t${i}" data-i="${i}" data-k="t" min="10" max="50" step="0.5" value="${s.t}"></label>
+    <label><span data-t="hS"></span><input type="range" id="h${i}" data-i="${i}" data-k="h" min="20" max="95" step="1" value="${s.h}"></label>
+  </article>`).join('');
+}
+function chart(el,key,max,median_,diff,limit,flags,unit){
+  const pc=v=>Math.max(0,Math.min(100,v/max*100));
+  if(!el.firstChild) el.innerHTML='<div class="plot"><div class="band"></div><div class="bars">'+'<div class="col"><div class="bar"></div><div class="val"><i></i></div></div>'.repeat(3)+'</div><div class="hline"><span></span></div></div><div class="xlab"><span>S1</span><span>S2</span><span>S3</span></div>';
+  const band=el.querySelector('.band');
+  // humidity only flags readings above the middle, so its band starts at zero
+  const lo=key==='t'?pc(median_-diff):0;
+  band.style.bottom=lo+'%'; band.style.height=(pc(median_+diff)-lo)+'%';
+  const line=el.querySelector('.hline'); line.style.bottom=pc(limit)+'%'; line.firstChild.textContent=limit+unit;
+  el.querySelectorAll('.col').forEach((c,i)=>{
+    const v=data[i][key];
+    c.children[0].style.height=pc(v)+'%'; c.children[0].classList.toggle('flag',flags[i]);
+    c.children[1].style.bottom=pc(v)+'%'; c.children[1].firstChild.textContent=v+unit;
+  });
+}
+function lcdText(){
+  const bad=result.silos.map((s,i)=>({...s,n:i+1})).filter(s=>s.reasons.length);
+  let a,b;
+  if(!bad.length){a='ALL SILOS NORMAL';b=`T:${result.mT.toFixed(1)}C H:${result.mH}%`;}
+  else{const s=bad[page%bad.length];a=`SILO ${s.n} WARNING`;b=`T:${s.t.toFixed(1)}C H:${s.h}%`;}
+  $('lcd').textContent=a.padEnd(16)+'\n'+b.padEnd(16);
+}
+function describe(list){return list.map(s=>`${tr('silo')} ${s.n}: ${s.reasons.map(tr).join(lang==='ar'?'، ':', ')} \u2066(${s.t}°C, ${s.h}%)\u2069`);}
+function renderLog(){
+  $('log').innerHTML=history.length?history.map(e=>`<li><time>${e.time}</time>${e.list.length?describe(e.list).join('<br>'):tr('cleared')}</li>`).join(''):`<li class="muted">${tr('empty')}</li>`;
+}
+function beep(){
+  if(!sound||!audio) return;
+  [0,.25,.5].forEach(d=>{const o=audio.createOscillator(),g=audio.createGain();o.type='square';o.frequency.value=1800;g.gain.value=.05;o.connect(g);g.connect(audio.destination);o.start(audio.currentTime+d);o.stop(audio.currentTime+d+.15);});
+}
+function recordState(){
+  const bad=result.silos.map((s,i)=>({...s,n:i+1})).filter(s=>s.reasons.length);
+  const key=bad.map(s=>s.n+':'+s.reasons.join('+')).join('|');
+  if(key===lastKey) return;
+  const first=lastKey===null; lastKey=key;
+  if(first&&!key) return;
+  history.unshift({time:new Date().toLocaleTimeString('en-GB'),list:bad});
+  history=history.slice(0,30); renderLog(); if(key) beep();
+}
+function update(){
+  const lim=limits(); result=evaluate(data,lim);
+  result.silos.forEach((s,i)=>{
+    const el=$('s'+i), bad=s.reasons.length>0;
+    el.classList.toggle('bad',bad);
+    el.querySelector('.badge').textContent=tr(bad?'warning':'normal');
+    const rt=el.querySelector('.rt'),rh=el.querySelector('.rh');
+    rt.textContent=s.t.toFixed(1); rh.textContent=s.h;
+    rt.classList.toggle('flag',s.reasons.some(r=>['highT','hotter','colder'].includes(r)));
+    rh.classList.toggle('flag',s.reasons.some(r=>['highH','wetter'].includes(r)));
+  });
+  const bad=result.silos.map((s,i)=>({...s,n:i+1})).filter(s=>s.reasons.length);
+  const box=$('alert'); box.classList.toggle('bad',bad.length>0);
+  const html=bad.length?`<h2>${tr('alertN')(bad.length)}</h2><ul>${describe(bad).map(x=>`<li>${x}</li>`).join('')}</ul>`:`<h2>${tr('allOk')}</h2><p>${tr('allOkText')}</p>`;
+  if(box.innerHTML!==html) box.innerHTML=html;
+  chart($('chartT'),'t',50,result.mT,lim.dT,lim.maxT,result.silos.map(s=>s.reasons.some(r=>['highT','hotter','colder'].includes(r))),'°');
+  chart($('chartH'),'h',100,result.mH,lim.dH,lim.maxH,result.silos.map(s=>s.reasons.some(r=>['highH','wetter'].includes(r))),'%');
+  lcdText();
+}
+// wait until a slider settles before logging
+function changed(){update();clearTimeout(logTimer);logTimer=setTimeout(recordState,600);}
+function applyLang(){
+  const w=document.querySelector('.wrap'); w.dir=lang==='ar'?'rtl':'ltr'; w.lang=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=tr(e.dataset.t));
+  $('lang').textContent=tr('other'); $('sound').textContent=tr(sound?'soundOn':'soundOff');
+  update(); renderLog();
+}
+buildSilos();
+$('silos').addEventListener('input',e=>{const i=e.target.dataset.i;if(i===undefined)return;data[i][e.target.dataset.k]=parseFloat(e.target.value);changed();});
+Object.keys(DEF).forEach(k=>$(k).addEventListener('input',changed));
+$('scenarios').addEventListener('click',e=>{const k=e.target.dataset.s;if(!k)return;data=SCEN[k].map(([t,h])=>({t,h}));data.forEach((s,i)=>{$('t'+i).value=s.t;$('h'+i).value=s.h;});page=0;update();clearTimeout(logTimer);recordState();});
+$('lang').addEventListener('click',()=>{lang=lang==='en'?'ar':'en';try{localStorage.setItem('stge-lang',lang);}catch(e){}applyLang();});
+$('sound').addEventListener('click',()=>{sound=!sound;if(sound){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();}catch(e){sound=false;}}$('sound').setAttribute('aria-pressed',sound);$('sound').textContent=tr(sound?'soundOn':'soundOff');if(result.silos.some(s=>s.reasons.length))beep();});
+applyLang(); recordState();
+setInterval(()=>{page++;lcdText();},2500);
+</script>
+
+</body></html>
